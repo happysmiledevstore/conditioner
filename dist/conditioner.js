@@ -10,32 +10,60 @@ define(['require'],function(require){
 
 'use strict';
 
+// based on https://github.com/nrf110/deepmerge/blob/master/index.js
+function mergeObjects(target, src) {
 
-/**
- * Creates a new object based on original object properties updated with the additions
- * @method updateObject
- * @param {object} original - The original object
- * @param {object} additions - The properties to override
- * @return {object} The result of the update
- */
-var updateObject = function(original,additions) {
+    var array = Array.isArray(src);
+    var dst = array && [] || {};
 
-    var p,result = {};
+    src = src || {};
 
-    for(p in original) {
-        if (!original.hasOwnProperty(p)) {continue;}
-        result[p] = typeof original[p] == 'object' ? updateObject(original[p],additions[p]) : original[p];
+    if (array) {
+
+        target = target || [];
+        dst = dst.concat(target);
+
+        src.forEach(function(e, i) {
+
+            if (typeof e === 'object') {
+                dst[i] = mergeObjects(target[i], e);
+            }
+            else {
+                if (target.indexOf(e) === -1) {
+                    dst.push(e);
+                }
+            }
+        });
+    }
+    else {
+
+        if (target && typeof target === 'object') {
+
+            Object.keys(target).forEach(function (key) {
+                dst[key] = target[key];
+            });
+
+        }
+
+        Object.keys(src).forEach(function (key) {
+
+            if (typeof src[key] !== 'object' || !src[key]) {
+                dst[key] = src[key];
+            }
+            else {
+                if (!target[key]) {
+                    dst[key] = src[key];
+                }
+                else {
+                    dst[key] = mergeObjects(target[key], src[key]);
+                }
+            }
+
+        });
     }
 
-    for(p in additions) {
-        if (!additions.hasOwnProperty(p)) {continue;}
-        result[p] = typeof additions[p] == 'object' ? updateObject(original[p],additions[p]) : additions[p];
-    }
-
-    return result;
-
-};
-
+    return dst;
+}
 
 /**
  * @method matchesSelector
@@ -180,7 +208,7 @@ var Observer = (function(){
 /**
  * @class Module
  */
-var Module = (function(updateObject) {
+var Module = (function(mergeObjects) {
 
     /**
      * @constructor
@@ -200,7 +228,7 @@ var Module = (function(updateObject) {
 
         // declare options as empty
         this._options = this._options || {};
-        this._options = options ? updateObject(this._options,options) : this._options;
+        this._options = options ? mergeObjects(this._options,options) : this._options;
 
     };
 
@@ -216,7 +244,7 @@ var Module = (function(updateObject) {
 
     return Module;
 
-}(updateObject));
+}(mergeObjects));
 
 
 /**
@@ -315,115 +343,82 @@ var Test = (function(Observer){
 
 
 /**
- * @class TestManager
+ * @class ModuleRegister
  */
-var TestManager = {
+var ModuleRegister = {
 
-    _tests:{},
-
-    /**
-     * @method defineTest
-     * @param {string} key - Test identifier
-     * @param {function} path - The path to the test
-     */
-    registerTest:function(key,path) {
-
-        if (!key || !path) {
-            throw new Error('TestManager.defineTest(key,path): Both "key" and "path" are required parameters.');
-        }
-
-        this._tests[key] = path;
-    },
+    _modules:{},
 
     /**
-     * @method loadTestByKey
-     * @param {string} key - Test identifier
-     * @param {function} success - callback for when the test module was loaded successfully
-     */
-    loadTestByKey:function(key,success) {
-
-        if (!key || !success) {
-            throw new Error('TestManager.getTestByKey(key,success): Both "key" and "success" are required parameters.');
-        }
-
-        // get path to test
-        var path = this._tests[key] || 'tests/' + key;
-
-        // get test by key
-        require([path],function(Test){
-            success(Test);
-        });
-
-    }
-
-};
-
-
-/**
- * @class DependencyRegister
- */
-var DependencyRegister = {
-
-    _dependencies:{},
-
-    /**
-     * Register a dependency
-     * @method register
-     * @param {string} id - identifier (interface) of Class
+     * Register a module
+     * @method registerModule
      * @param {string} path - path to module
-     * @param {object} options - options to pass to instance
+     * @param {object} config - configuration to setupe for module
+     * @param {string} alias - alias name for module
      */
-    registerDependency:function(id,path,options) {
+    registerModule:function(path,config,alias) {
 
-        // setup mapping
-        var map = {};
-        map[id] = path;
+        var key=alias||path,map,conf;
 
-        // setup options
-        var config = {};
-        config[path] = options;
+        // setup module entry
+        this._modules[key] = {};
 
-        // update requirejs config
-        requirejs.config({
-            map:{
-                '*':map
-            },
-            config:config
-        });
+        // check if has config defined
+        if (config) {
 
-        // set dependencies
-        this._dependencies[id] = {
-            'options':options || {},
-            'dependencies':null,
-            'klass':null
-        };
+            // set config entry
+            this._modules[key].config = config;
+
+            // update requirejs
+            conf = {};
+            conf[path] = config;
+            requirejs.config({
+                config:conf
+            });
+
+        }
+
+        // check if has alias defined
+        if (alias) {
+
+            // set alias entry
+            this._modules[key].alias = alias;
+
+            // update requirejs
+            map = {};
+            map[alias] = path;
+            requirejs.config({
+                map:{
+                    '*':map
+                }
+            });
+        }
 
     },
 
     /**
-     * Get a registered dependency
-     * @method getSpecification
-     * @param {string} id - identifier (interface) of Class
-     * @return {object} - class specification object
+     * Get a registered module by path
+     * @method getModuleByPath
+     * @param {string} path - path to module
+     * @return {object} - module specification object
      */
-    getSpecification:function(id) {
+    getModuleByPath:function(path) {
 
         // if no id supplied throw error
-        if (!id) {
-            throw new Error('DependencyManager.getSpecification(id): "id" is a required parameter.');
+        if (!path) {
+            throw new Error('ModuleRegister.getModuleById(path): "path" is a required parameter.');
         }
 
-        return this._dependencies[id];
+        return this._modules[path];
+
     }
 
 };
 
-
 /**
- * Constructs ConditionManager objects.
  * @class ConditionManager
  */
-var ConditionManager = (function(TestManager){
+var ConditionManager = (function(require){
 
     /**
      * @constructor
@@ -488,18 +483,18 @@ var ConditionManager = (function(TestManager){
         /**
          * Called to load a test
          * @method _loadTest
-         * @param {string} key - Key related to the test to load
+         * @param {string} path - path to the test module
          * @param {object} expected - Expected value for this test
          * @param {node} [element] - Element related to this test
          */
-        _loadTest:function(key,expected,element) {
+        _loadTest:function(path,expected,element) {
 
             var self = this;
 
-            TestManager.loadTestByKey(key,function(Test){
+            require(['tests/' + path],function(Test){
 
                 //condition = new Condition(
-                var test = new Test(expected[key],element);
+                var test = new Test(expected[path],element);
 
                 // add to tests array
                 self._tests.push(test);
@@ -508,6 +503,7 @@ var ConditionManager = (function(TestManager){
                 self._onLoadTest();
 
             });
+
         },
 
 
@@ -597,41 +593,44 @@ var ConditionManager = (function(TestManager){
 
     return ConditionManager;
 
-}(TestManager));
+}(require));
 
 
 /**
- * @class BehaviorController
+ * @class ModuleController
  */
-var BehaviorController = (function(require,DependencyRegister,ConditionManager,matchesSelector,updateObject){
+var ModuleController = (function(require,ModuleRegister,ConditionManager,matchesSelector,mergeObjects){
 
     /**
      * @constructor
-     * @param {string} id - id of behavior
+     * @param {string} path - reference to module
      * @param {object} options - options for this behavior controller
      */
-    var BehaviorController = function(id,options) {
-
+    var ModuleController = function(path,options) {
+        
         // if no element, throw error
-        if (!id) {
-            throw new Error('BehaviorController(id,options): "id" is a required parameter.');
+        if (!path) {
+            throw new Error('ModuleController(path,options): "path" is a required parameter.');
         }
 
         // options for class behavior controller should load
-        this._id = id;
+        this._path = path;
 
         // options for behavior controller
         this._options = options || {};
+
+        // module reference
+        this._module = null;
 
     };
 
 
     // prototype shortcut
-    var p = BehaviorController.prototype;
+    var p = ModuleController.prototype;
 
 
     /**
-     * Initializes the behavior controller
+     * Initializes the module controller
      * @method init
      */
     p.init = function() {
@@ -645,9 +644,9 @@ var BehaviorController = (function(require,DependencyRegister,ConditionManager,m
         // listen to changes in conditions
         Observer.subscribe(this._conditionManager,'change',this._onConditionsChange.bind(this));
 
-        // if already suitable, load behavior
+        // if already suitable, load module
         if (this._conditionManager.getSuitability()) {
-            this._loadBehavior();
+            this._loadModule();
         }
 
     };
@@ -661,101 +660,83 @@ var BehaviorController = (function(require,DependencyRegister,ConditionManager,m
 
         var suitable = this._conditionManager.getSuitability();
 
-        if (this._behavior && !suitable) {
-            this.unloadBehavior();
+        if (this._module && !suitable) {
+            this.unloadModule();
         }
 
-        if (!this._behavior && suitable) {
-            this._loadBehavior();
+        if (!this._module && suitable) {
+            this._loadModule();
         }
 
     };
 
 
     /**
-     * Load the behavior set in the data-behavior attribute
-     * @method _loadBehavior
+     * Load the module set in the referenced in the path property
+     * @method _loadModule
      */
-    p._loadBehavior = function() {
+    p._loadModule = function() {
 
-        // get specification for this behavior
-        var self = this,specs = DependencyRegister.getSpecification(this._id);
+        var self = this;
 
-        // if no specifications not found, stop
-        if (!specs) {
-            return;
-        }
+        require([this._path],function(klass){
 
-        // if class not specified load async
-        if (!specs.klass) {
+            // get module specification
+            var specification = ModuleRegister.getModuleByPath(self._path),
+                moduleOptions = specification ? specification.config : {},
+                elementOptions = {},
+                options;
 
-            require([this._id],function(klass){
-
-                if (!klass) {
-                    return;
+            // parse element options
+            if (typeof self._options.options == 'string') {
+                try {
+                    elementOptions = JSON.parse(self._options.options);
                 }
-
-                // set class for future reference
-                specs.klass = klass;
-
-                // try again
-                self._loadBehavior();
-
-            });
-
-            return;
-        }
-
-
-        // parse options
-        var options;
-        if (typeof this._options.options == 'string') {
-            try {
-                options = JSON.parse(this._options.options);
+                catch(e) {}
             }
-            catch(e) {}
-        }
-        else {
-            options = this._options.options;
-        }
+            else {
+                elementOptions = self._options.options;
+            }
 
-        // merge options
-        options = updateObject(specs.options,options);
+            // merge options if necessary
+            options = moduleOptions ? mergeObjects(moduleOptions,elementOptions) : elementOptions;
 
-        // create instance of behavior klass
-        this._behavior = new specs.klass(this._options.target,options);
+            // create instance of behavior klass
+            self._module = new klass(self._options.target,options);
 
-        // propagate events from behavior to behaviorController
-        Observer.setupPropagationTarget(this._behavior,this);
+            // propagate events from behavior to behaviorController
+            Observer.setupPropagationTarget(self._module,self);
+
+        });
 
     };
 
 
     /**
-     * Public method for unloading the behavior
-     * @method unloadBehavior
+     * Public method for unloading the module
+     * @method unloadModule
      * @return {boolean}
      */
-    p.unloadBehavior = function() {
+    p.unloadModule = function() {
 
-        if (!this._behavior) {
+        if (!this._module) {
             return false;
         }
 
         // unload behavior if possible
-        if (this._behavior._unload) {
-            this._behavior._unload();
+        if (this._module._unload) {
+            this._module._unload();
         }
 
         // reset property
-        this._behavior = null;
+        this._module = null;
 
         return true;
     };
 
 
     /**
-     * Public method to check if the behavior matches the given query
+     * Public method to check if the module matches the given query
      * @method matchesQuery
      * @param {object || string} query - string query to match or object to match
      * @return {boolean} if matched
@@ -768,7 +749,7 @@ var BehaviorController = (function(require,DependencyRegister,ConditionManager,m
             if (matchesSelector(this._options.target,query)) {
                 return true;
             }
-
+            
         }
 
         return (query == this._options.target);
@@ -777,7 +758,7 @@ var BehaviorController = (function(require,DependencyRegister,ConditionManager,m
 
 
     /**
-     * Public method for safely executing methods on the loaded behavior
+     * Public method for safely executing methods on the loaded module
      * @method execute
      * @param {string} method - method key
      * @param {Array} [params] - array containing the method parameters
@@ -786,30 +767,34 @@ var BehaviorController = (function(require,DependencyRegister,ConditionManager,m
     p.execute = function(method,params) {
 
         // if behavior not loaded
-        if (!this._behavior) {
+        if (!this._module) {
             return null;
         }
 
         // get function reference
-        var F = this._behavior[method];
+        var F = this._module[method];
         if (!F) {
-            throw new Error('Conditioner(method,params): "method" not found on behavior.');
+            throw new Error('Conditioner(method,params): "method" not found on module.');
         }
 
         // once loaded call method and pass parameters
-        return F.apply(this._behavior,params);
+        return F.apply(this._module,params);
 
     };
 
-    return BehaviorController;
+    return ModuleController;
 
-}(require,DependencyRegister,ConditionManager,matchesSelector,updateObject));
+}(require,ModuleRegister,ConditionManager,matchesSelector,mergeObjects));
 
 
 /**
  * @class Conditioner
  */
-var Conditioner = (function(DependencyRegister,BehaviorController,updateObject,Test,Module,Observer){
+var Conditioner = (function(ModuleRegister,ModuleController,mergeObjects,Test,Module,Observer){
+
+
+
+
 
     /**
      * @constructor
@@ -823,7 +808,8 @@ var Conditioner = (function(DependencyRegister,BehaviorController,updateObject,T
                 'conditions':'data-conditions',
                 'options':'data-options',
                 'priority':'data-priority'
-            }
+            },
+            'modules':{}
         };
 
         // array of all active controllers
@@ -840,20 +826,31 @@ var Conditioner = (function(DependencyRegister,BehaviorController,updateObject,T
      * @param {object} options - options to override
      */
     p.setOptions = function(options) {
-        this._options = updateObject(this._options,options);
-    };
 
+        // update options
+        this._options = mergeObjects(this._options,options);
 
-    /**
-     * Register multiple dependencies, shortcut method to DependencyRegister.registerDependency()
-     * @method registerDependencies
-     */
-    p.registerDependencies = function() {
-        var dependency,i=0,l=arguments.length;
-        for (;i<l;i++) {
-            dependency = arguments[i];
-            DependencyRegister.registerDependency(dependency.id,dependency.path,dependency.options);
+        // loop over modules
+        var config,path,mod,alias;
+        for (path in this._options.modules) {
+
+            if (!this._options.modules.hasOwnProperty(path)){continue;}
+
+            // get module reference
+            mod = this._options.modules[path];
+
+            // get alias
+            alias = typeof mod === 'string' ? mod : mod.alias;
+
+            // get config
+            config = typeof mod === 'string' ? null : mod.options || {};
+
+            // register this module
+            ModuleRegister.registerModule(path,config,alias);
+
         }
+
+
     };
 
 
@@ -862,7 +859,7 @@ var Conditioner = (function(DependencyRegister,BehaviorController,updateObject,T
      *
      * @method applyBehavior
      * @param {node} context - Context to apply behavior to
-     * @return {Array} - Array of initialized BehaviorControllers
+     * @return {Array} - Array of initialized ModuleControllers
      */
     p.applyBehavior = function(context) {
 
@@ -873,8 +870,8 @@ var Conditioner = (function(DependencyRegister,BehaviorController,updateObject,T
 
         // register vars and get elements
         var elements = context.querySelectorAll('[' + this._options.attribute.module + ']'),
+            i = 0,
             l = elements.length,
-            i=0,
             controllers = [],
             priorityList = [],
             controller,
@@ -908,8 +905,9 @@ var Conditioner = (function(DependencyRegister,BehaviorController,updateObject,T
             while (spec = specs.shift()) {
 
                 // create controller instance
-                controller = new BehaviorController(
-                    spec.id,{
+                controller = new ModuleController(
+                    spec.path,
+                    {
                         'target':element,
                         'conditions':spec.conditions,
                         'options':spec.options
@@ -975,7 +973,7 @@ var Conditioner = (function(DependencyRegister,BehaviorController,updateObject,T
             for (;i<l;i++) {
 
                 result.push({
-                    'id':behaviorIds[i],
+                    'path':behaviorIds[i],
                     'conditions':conditions.length ? conditions[i] : conditions,
                     'options':options.length ? options[i] : options,
                     'priority':priorities.length ? priorities[i] : priorities
@@ -987,7 +985,7 @@ var Conditioner = (function(DependencyRegister,BehaviorController,updateObject,T
 
         // get single spec
         return [{
-            'id':behavior,
+            'path':behavior,
             'conditions':element.getAttribute(this._options.attribute.conditions),
             'options':element.getAttribute(this._options.attribute.options),
             'priority':element.getAttribute(this._options.attribute.priority)
@@ -1019,11 +1017,11 @@ var Conditioner = (function(DependencyRegister,BehaviorController,updateObject,T
 
 
     /**
-     * Returns BehaviorControllers matching the selector
+     * Returns ModuleControllers matching the selector
      *
      * @method getBehavior
      * @param {object} query - Query to match the controller to, could be ClassPath, Element or CSS Selector
-     * @return {object} controller - First matched BehaviorController
+     * @return {object} controller - First matched ModuleController
      */
     p.getBehavior = function(query) {
         var controller,i=0,l = this._controllers.length;
@@ -1038,7 +1036,7 @@ var Conditioner = (function(DependencyRegister,BehaviorController,updateObject,T
 
 
     /**
-     * Returns all BehaviorControllers matching the selector
+     * Returns all ModuleControllers matching the selector
      *
      * @method getBehaviorAll
      * @param {object} query - Query to match the controller to, could be ClassPath, Element or CSS Selector
@@ -1092,11 +1090,11 @@ var Conditioner = (function(DependencyRegister,BehaviorController,updateObject,T
         /**
          * Reference to updateObject method
          */
-        updateObject:updateObject
+        mergeObjects:mergeObjects
 
     };
 
-}(DependencyRegister,BehaviorController,updateObject,Test,Module,Observer));
+}(ModuleRegister,ModuleController,mergeObjects,Test,Module,Observer));
 
 
 // expose conditioner
