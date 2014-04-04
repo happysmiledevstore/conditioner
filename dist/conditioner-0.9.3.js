@@ -327,31 +327,8 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 	 * @module conditioner
 	 */
 	/**
-	 * @constructor
-	 */
-	var ExpressionBase = function() {};
-
-	ExpressionBase.prototype = {
-
-		/**
-		 * @abstract
-		 */
-		succeeds:function() {
-			// override in subclass
-		},
-
-		/**
-		 * @abstract
-		 */
-		getConfig:function() {
-			// override in subclass
-		}
-
-	};
-	/**
 	 * @class
 	 * @constructor
-	 * @augments ExpressionBase
 	 * @param {BinaryExpression|Tester|object} expression
 	 * @param {Boolean} negate
 	 */
@@ -364,8 +341,6 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 		this._negate = typeof negate === 'undefined' ? false : negate;
 
 	};
-
-	UnaryExpression.prototype = Object.create(ExpressionBase);
 
 	/**
 	 * Sets test reference
@@ -403,7 +378,6 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 	/**
 	 * @class
 	 * @constructor
-	 * @augments ExpressionBase
 	 * @param {UnaryExpression} a
 	 * @param {String} operator
 	 * @param {UnaryExpression} b
@@ -415,8 +389,6 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 		this._b = b;
 
 	};
-
-	BinaryExpression.prototype = Object.create(ExpressionBase);
 
 	/**
 	 * Tests if valid expression
@@ -842,14 +814,14 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 		 */
 		registerModule:function(path,options,alias) {
 
-	        var uri = requirejs.toUrl(path);
+	        var uri = requirejs.toUrl(path),config;
 	        this._options[uri] = options;
 
 	        if (alias) {
 	            this._redirects[alias] = path;
 	        }
 
-	        var config = {};
+	        config = {};
 	        config[path] = options;
 	        requirejs.config({
 	            config:config
@@ -885,154 +857,19 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 
 	};
 	/**
-	 * @exports ConditionsManager
-	 * @class
-	 * @constructor
-	 * @param {String} conditions - conditions to be met
-	 * @param {Element} [element] - optional element to measure these conditions on
-	 */
-	var ConditionsManager = function(conditions,element) {
-
-		// if the conditions are suitable, by default they are
-		this._suitable = true;
-
-		// if no conditions, conditions will always be suitable
-		if (typeof conditions !== 'string') {
-			return;
-		}
-
-		// conditions supplied, conditions are now unsuitable by default
-		this._suitable = false;
-
-		// set element reference
-		this._element = element;
-
-		// change event bind
-		this._onResultsChangedBind = this._onTestResultsChanged.bind(this);
-
-		// returns the amount of expressions in this expression
-		this._count = ExpressionFormatter.getExpressionsCount(conditions);
-
-		// load to expression tree
-		this._expression = ExpressionFormatter.fromString(conditions);
-
-		// load tests to expression tree
-		this._loadExpressionTests(this._expression.getConfig());
-	};
-
-	ConditionsManager.prototype = {
-
-		/**
-		 * Returns true if the current conditions are suitable
-		 * @return {Boolean}
-		 * @public
-		 */
-		getSuitability:function() {
-			return this._suitable;
-		},
-
-		/**
-		 * Tests if conditions are suitable
-		 * @fires change
-		 * @public
-		 */
-		test:function() {
-
-			// test expression success state
-			var suitable = this._expression.succeeds();
-
-			// fire changed event if environment suitability changed
-			if (suitable != this._suitable) {
-				this._suitable = suitable;
-				Observer.publish(this,'change');
-			}
-		},
-
-		/**
-		 * Loads test configurations contained in expressions
-		 * @param {Array} configuration
-		 * @private
-		 */
-		_loadExpressionTests:function(configuration) {
-
-			var i=0,l=configuration.length;
-
-			for (;i<l;i++) {
-
-				if (Array.isArray(configuration[i])) {
-					this._loadExpressionTests(configuration[i]);
-					continue;
-				}
-
-				this._loadTesterToExpression(configuration[i].config,configuration[i].expression);
-			}
-		},
-
-		/**
-		 * Loads a tester to supplied expression
-		 * @param {Object} config
-		 * @param {UnaryExpression} expression
-		 * @private
-		 */
-		_loadTesterToExpression:function(config,expression) {
-
-			var self = this;
-
-			TestFactory.getTest(config.path,function(test) {
-
-				// assign tester to expression
-				expression.assignTester(
-					new Tester(test,config.value,self._element)
-				);
-
-				// listen to test result updates
-				Observer.subscribe(test,'change',self._onResultsChangedBind);
-
-				// lower test count
-				self._count--;
-				if (self._count===0) {
-					self._onReady();
-				}
-
-			});
-		},
-
-		 /**
-		 * Called when all tests are ready
-		 * @fires ready
-		 * @private
-		 */
-		_onReady:function() {
-
-			// test current state
-			this.test();
-
-			// we are now ready to start testing
-			Observer.publish(this,'ready',this._suitable);
-		},
-
-		/**
-		 * Called when a condition has changed
-		 * @private
-		 */
-		_onTestResultsChanged:function() {
-			this.test();
-		}
-
-	};
-	/**
 	 * @exports ModuleController
 	 * @class
 	 * @constructor
 	 * @param {String} path - reference to module
 	 * @param {Element} element - reference to element
-	 * @param {Object} [options] - options for this ModuleController
+	 * @param {Object} [agent] - module activation agent
+	 * @param {Object|null} [options] - options for this ModuleController
 	 */
-	var ModuleController = function(path,element,options) {
+	var ModuleController = function(path,element,agent,options) {
 
 		// if no path supplied, throw error
 		if (!path || !element) {
-			throw new Error('ModuleController(path,element,options): "path" and "element" are required parameters.');
+			throw new Error('ModuleController(path,element,agent,options): "path" and "element" are required parameters.');
 		}
 
 		// path to module
@@ -1045,41 +882,73 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 		// options for module controller
 		this._options = options || {};
 
-		// module reference
-		this._Module = null;
+	    // set loader
+	    this._agent = agent || StaticModuleAgent;
 
-		// module instance reference
-		this._module = null;
+	    // module definition reference
+	    this._Module = null;
 
-		// check if conditions specified
-		this._conditionsManager = new ConditionsManager(
-			this._options.conditions,
-			this._element
-		);
+	    // module instance reference
+	    this._module = null;
 
-		// listen to ready event on condition manager
-		Observer.subscribe(this._conditionsManager,'ready',this._onInitialized.bind(this));
+	    // let's see if the behavior allows immediate activation
+	    if (this._agent.allowsActivation()) {
+	        this._initialize();
+	    }
+	    // wait for ready state on behavior
+	    else {
+	        Observer.subscribe(this._agent,'ready',this._onAgentReady.bind(this));
+	    }
 
-		// by default the module controller has not yet initialized and is not available
-		// unless the contained module is not conditioned or conditions are already suitable
-		this._initialized = !this.isModuleConditioned() || this._conditionsManager.getSuitability();
-
-		// not available at this moment
-		this._available = false;
 	};
 
 	ModuleController.prototype = {
 
-		/**
-		 * Returns true if the module is available for initialisation, this is true when conditions have been met.
-		 * This does not mean the module is active, it means the module is ready and suitable for activation.
-		 * @return {Boolean}
-		 * @public
-		 */
-		isModuleAvailable:function() {
-			this._available = this._conditionsManager.getSuitability();
+	    /**
+	     * Returns true if the module is available for initialisation, this is true when conditions have been met.
+	     * This does not mean the module is active, it means the module is ready and suitable for activation.
+	     * @return {Boolean}
+	     * @public
+	     isModuleAvailable:function() {
+
+	        this._behavior.isAvailable();
+
+	        if (this._conditionsManager) {
+	            this._available = this._conditionsManager.getSuitability();
+	        }
+
 			return this._available;
 		},
+	     */
+
+	    /**
+	     * Returns true if the module requires certain conditions to be met
+	     * @return {Boolean}
+	     * @public
+	     isModuleConditioned:function() {
+			return typeof this._options.conditions !== 'undefined';
+		},
+	     */
+
+	    /**
+	     * Returns true if the module controller has finished the initialization process,
+	     * this is true when conditions have been read for the first time (and have been deemed suitable)
+	     * or no conditions have been set
+	     * @return {Boolean}
+	     * @public
+	     hasInitialized:function() {
+			return this._initialized;
+		},
+	     */
+
+	    /**
+	     * Returns the module path
+	     * @returns {String}
+	     * @public
+	     */
+	    getModulePath:function() {
+	        return this._path;
+	    },
 
 		/**
 		 * Returns true if module is currently active and loaded
@@ -1090,86 +959,75 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 			return this._module !== null;
 		},
 
-		/**
-		 * Returns true if the module requires certain conditions to be met
-		 * @return {Boolean}
-		 * @public
-		 */
-		isModuleConditioned:function() {
-			return typeof this._options.conditions !== 'undefined';
-		},
+	    /**
+	     * Checks if it wraps a module with the supplied path
+	     * @param {String} path - path of module to test for
+	     * @return {Boolean}
+	     * @public
+	     */
+	    wrapsModuleWithPath:function(path) {
+	        return this._path === path || this._alias === path;
+	    },
 
 		/**
-		 * Returns true if the module controller has finished the initialization process,
-		 * this is true when conditions have been read for the first time (and have been deemed suitable)
-		 * or no conditions have been set
-		 * @return {Boolean}
-		 * @public
-		 */
-		hasInitialized:function() {
-			return this._initialized;
-		},
-
-		/**
-		 * Checks if the module matches the supplied path
-		 * @param {String} path - path of module to test for
-		 * @return {Boolean}
-		 * @public
-		 */
-		matchesPath:function(path) {
-			return this._path === path || this._alias === path;
-		},
-
-		/**
+	     * Called when the module behavior has initialized
 		 * @private
-		 * @param {Boolean} suitable
-		 * @fires ready
 		 */
-		_onInitialized:function(suitable) {
+		_onAgentReady:function() {
 
 			// module has now completed the initialization process (this does not mean it's available)
-			this._initialized = true;
-
-			// listen to changes in conditions
-			Observer.subscribe(this._conditionsManager,'change',this._onConditionsChange.bind(this));
-
-			// let others know we have initialized
-			Observer.publish(this,'init',this);
-
-			// are we available
-			if (suitable) {
-				this._onBecameAvailable();
-			}
+	        this._initialize();
 
 		},
 
+	    /**
+	     * Called to initialize the module
+	     * @private
+	     * @fires ready
+	     */
+	    _initialize:function() {
+
+	        // listen to behavior changes
+	        Observer.subscribe(this._agent,'change',this._onAgentStateChange.bind(this));
+
+	        // let others know we have initialized
+	        Observer.publish(this,'init',this);
+
+	        // if activation is allowed, we are directly available
+	        if (this._agent.allowsActivation()) {
+	            this._onBecameAvailable();
+	        }
+	    },
+
 		/**
+	     * Called when the module became available, this is when it's suitable for load
 		 * @private
 		 * @fires available
 		 */
 		_onBecameAvailable:function() {
 
-			// module is now available
-			this._available = true;
+	        // we are now available
+	        Observer.publish(this,'available',this);
 
-			// let other know we are available
-			Observer.publish(this,'available',this);
+			// let's load the module
+	        this._load();
 
 		},
 
 		/**
-		 * Called when the conditions change
+		 * Called when the agent state changes
 		 * @private
 		 */
-		_onConditionsChange:function() {
+	    _onAgentStateChange:function() {
 
-			var suitable = this._conditionsManager.getSuitability();
+	        // check if module is available
+	        var shouldLoadModule = this._agent.allowsActivation();
 
-			if (this._module && !suitable) {
-				this.unload();
+	        // determine what action to take basted on availability of module
+			if (this._module && !shouldLoadModule) {
+				this._unload();
 			}
-
-			if (!this._module && suitable) {
+			else if (!this._module && shouldLoadModule) {
 				this._onBecameAvailable();
 			}
 
@@ -1179,7 +1037,7 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 		 * Load the module contained in this ModuleController
 		 * @public
 		 */
-		load:function() {
+		_load:function() {
 
 			// if module available no need to require it
 			if (this._Module) {
@@ -1215,8 +1073,7 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 
 	    _parseOptions:function(url,Module,overrides) {
 
-	        var stack = [],options,i,pageOptions = {},moduleOptions = {};
-
+	        var stack = [],pageOptions = {},moduleOptions = {},options,i;
 	        do {
 
 	            // get settings
@@ -1258,8 +1115,8 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 		 */
 		_onLoad:function() {
 
-			// if no longer available for loading stop here
-			if (!this.isModuleAvailable()) {
+			// if activation is no longer allowed, stop here
+	        if (!this._agent.allowsActivation()) {
 				return;
 			}
 
@@ -1277,7 +1134,7 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 				// is of other type so expect load method to be defined
 				this._module = this._Module.load ? this._Module.load(this._element,options) : null;
 
-				// if module not defined we are probably dealing with a static class
+				// if module not defined we could be dealing with a static class
 				if (typeof this._module === 'undefined') {
 					this._module = this._Module;
 				}
@@ -1288,25 +1145,21 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 				throw new Error('ModuleController.load(): could not initialize module, missing constructor or "load" method.');
 			}
 
-			// set initialized attribute to initialized module
-			this._element.setAttribute('data-initialized',this._path);
+	        // watch for events on target
+	        // this way it is possible to listen to events on the controller which is always there
+	        Observer.inform(this._module,this);
 
-			// watch for events on target
-			// this way it is possible to listen to events on the controller which is always there
-			Observer.inform(this._module,this);
-
-			// publish load event
-			Observer.publish(this,'load',this);
-
+	        // publish load event
+	        Observer.publish(this,'load',this);
 		},
+
 
 		/**
 		 * Unloads the wrapped module
 		 * @fires unload
 		 * @return {Boolean}
-		 * @public
 		 */
-		unload:function() {
+		_unload:function() {
 
 			// module is now no longer ready to be loaded
 			this._available = false;
@@ -1324,17 +1177,32 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 				this._module.unload();
 			}
 
-			// remove initialized attribute
-			this._element.removeAttribute('data-initialized');
+	        // reset property
+	        this._module = null;
 
-			// reset property
-			this._module = null;
-
-			// publish unload event
-			Observer.publish(this,'unload',this);
+	        // publish unload event
+	        Observer.publish(this,'unload',this);
 
 			return true;
 		},
+
+	    /**
+	     * Cleans up the module and module controller and all bound events
+	     * @public
+	     */
+	    destroy:function() {
+
+	        // todo: implement destroy method
+
+	        // - unload module
+
+	        // - unbind events
+
+	        // - remove events from module behavior
+
+	        // - call destroy on module behavior
+
+	    },
 
 		/**
 		 * Executes a methods on the wrapped module
@@ -1377,8 +1245,9 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 	 * @class
 	 * @constructor
 	 * @param {Object} element
+	 * @param {Number} priority
 	 */
-	var NodeController = function(element) {
+	var NodeController = function(element,priority) {
 
 		if (!element) {
 			throw new Error('NodeController(element): "element" is a required parameter.');
@@ -1391,17 +1260,14 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 		this._element.setAttribute('data-processed','true');
 
 		// set priority
-		var prio = this._element.getAttribute('data-priority');
-		this._priority = !prio ? 0 : parseInt(prio,10);
+	    this._priority = !priority ? 0 : parseInt(priority,10);
 
 		// contains references to all module controllers
 		this._moduleControllers = [];
 
-		// contains reference to currently active module controller
-		this._activeModuleController = null;
-
-		// method to unbind
-		this._activeModuleUnloadBind = this._onActiveModuleUnload.bind(this);
+	    // binds
+	    this._moduleLoadBind = this._onModuleLoad.bind(this);
+	    this._moduleUnloadBind = this._onModuleUnload.bind(this);
 
 	};
 
@@ -1418,37 +1284,45 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 
 		/**
 		 * Loads the passed module controllers to the node
-	     * @param {Array} controllers
+	     * @param {...} arguments
 		 * @public
 		 */
-		load:function(controllers) {
+		load:function() {
 
 	        // if no module controllers found
-	        if (!controllers || !controllers.length) {
+	        if (!arguments || !arguments.length) {
 	            throw new Error('NodeController.load(controllers): Expects an array of module controllers as parameters.');
 	        }
 
-			// parse element module attributes
-	        this._moduleControllers = controllers;
+			// turn into array
+	        this._moduleControllers = Array.prototype.slice.call(arguments,0);
 
-			// initialize
-			var i=0,l=this._moduleControllers.length,mc;
-
-			// listen to init events on module controllers
+	        // listen to load events on module controllers
+			var i=0,l=this._moduleControllers.length;
 			for (;i<l;i++) {
+				Observer.subscribe(this._moduleControllers[i],'load',this._moduleLoadBind);
+	        }
 
-				mc = this._moduleControllers[i];
-
-				// if module already has initialized, jump to _onModuleInitialized method and don't bind listener
-				if (mc.hasInitialized()) {
-					this._onModuleInitialized();
-					continue;
-				}
-
-				// otherwise, listen to init event
-				Observer.subscribe(mc,'init',this._onModuleInitialized.bind(this));
-			}
 		},
+
+	    /**
+	     * Unload all attached modules and restore in original state
+	     * @public
+	     */
+	    unload:function() {
+
+	        var i=0,l=this._moduleControllers.length;
+	        for (;i<l;i++) {
+	            this._unloadModuleController(this._moduleControllers[i]);
+	        }
+
+	        // reset array
+	        this._moduleControllers = [];
+
+	        // update initialized state
+	        this._updateInitialized();
+
+	    },
 
 		/**
 		 * Returns the set priority for this node
@@ -1483,21 +1357,30 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 		},
 
 		/**
-		 * Returns true if any of the nodes modules are active
+		 * Returns true if all module controllers are active
 		 * @public
 		 */
-		hasLoadedModule:function() {
-			return this._activeModuleController ? this._activeModuleController.isModuleActive() : false;
-		},
+	    areModulesActive:function() {
+	        return this.getActiveModuleControllers().length === this._moduleControllers.length;
+	    },
 
 		/**
-		 * Returns a reference to the currently active module controller
-		 * @return {ModuleController|null}
+		 * Returns an array containing all active module controllers
+		 * @return {Array}
 		 * @public
 		 */
-		getActiveModuleController:function() {
-			return this._activeModuleController;
-		},
+		getActiveModuleControllers:function() {
+
+	        var i=0,l=this._moduleControllers.length,controller,results = [];
+	        for (;i<l;i++) {
+	            controller = this._moduleControllers[i];
+	            if (controller.isModuleActive()) {
+	                results.push(controller);
+	            }
+	        }
+	        return results;
+
+	    },
 
 		/**
 		 * Returns the first ModuleController matching the given path
@@ -1522,12 +1405,13 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 		/**
 		 * Returns one or multiple ModuleControllers matching the supplied path
 		 * @param {String} [path] - Optional path to match the nodes to
-		 * @param {Boolean} [singleResult] - Optional boolean to only ask one result
+		 * @param {Boolean} [singleResult] - Optional boolean to only ask for one result
 		 * @returns {Array|ModuleController|null}
 		 * @private
 		 */
 		_getModuleControllers:function(path,singleResult) {
 
+	        // if no path supplied return all module controllers (or one if single result mode)
 			if (typeof path === 'undefined') {
 				if (singleResult) {
 					return this._moduleControllers[0];
@@ -1535,6 +1419,7 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 				return this._moduleControllers.concat();
 			}
 
+	        // loop over module controllers matching the path, if single result is enabled, return on first hit, else collect
 			var i=0,l=this._moduleControllers.length,results=[],mc;
 			for (;i<l;i++) {
 				mc = this._moduleControllers[i];
@@ -1549,188 +1434,99 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 		},
 
 		/**
-		 * Public method for safely executing methods on the loaded module
+		 * Public method for safely attempting method execution on modules
 		 * @param {String} method - method key
 		 * @param {Array} [params] - array containing the method parameters
-		 * @return {Object} returns object containing status code and possible response data
+		 * @return [Array] returns object containing status code and possible response data
 		 * @public
 		 */
 		execute:function(method,params) {
 
-			// if active module controller defined
-			if (this._activeModuleController) {
-				return this._activeModuleController.execute(method,params);
-			}
-
-			// no active module
-			return {
-				'status':404,
-				'response':null
-			};
-		},
-
-		/**
-		 * Called when a module has indicated it's initialization is done
-		 * @private
-		 */
-		_onModuleInitialized:function() {
-
-			var i=this._moduleControllers.length;
-
-			// check if all modules have initialized, if so move on to the next init stage
-			while (--i >= 0) {
-				if (!this._moduleControllers[i].hasInitialized()) {
-					return;
-				}
-			}
-
-			this._onModulesInitialized();
-		},
-
-		/**
-		 * Called when all modules have been initialized
-		 * @private
-		 */
-		_onModulesInitialized:function() {
-
-			// find suitable active module controller
-			var ModuleController = this._getSuitableActiveModuleController();
-			if (ModuleController) {
-				this._setActiveModuleController(ModuleController);
-			}
-
-			// listen to available events on controllers
-			var i=0,l=this._moduleControllers.length;
-			for (;i<l;i++) {
-				Observer.subscribe(this._moduleControllers[i],'available',this._onModuleAvailable.bind(this));
-			}
+	        var i=0,l=this._moduleControllers.length,controller,results = [];
+	        for (;i<l;i++) {
+	            controller = this._moduleControllers[i];
+	            results.push({
+	                controller:controller,
+	                result:controller.execute(method,params)
+	            });
+	        }
+	        return results;
 
 		},
 
-		/**
-		 * Called when a module controller has indicated it is ready to be loaded
-		 * @param {ModuleController} ModuleController
-		 * @private
-		 */
-		_onModuleAvailable:function(ModuleController) {
+	    /**
+	     * Called when module has loaded
+	     * @param moduleController
+	     * @private
+	     */
+	    _onModuleLoad:function(moduleController) {
 
-			// setup vars
-			var i=0,l=this._moduleControllers.length,mc;
+	        // listen to unload event so we can load another module if necessary
+	        Observer.unsubscribe(moduleController,'load',this._moduleLoadBind);
+	        Observer.subscribe(moduleController,'unload',this._moduleUnloadBind);
 
-			for (;i<l;i++) {
+	        // propagate events from the module controller to the node so people can subscribe to events on the node
+	        Observer.inform(moduleController,this);
 
-				mc = this._moduleControllers[i];
+	        // publish event
+	        Observer.publish(this,'load',moduleController);
 
-				if (mc !== ModuleController &&
-					mc.isModuleAvailable() &&
-					mc.isModuleConditioned()) {
+	        // update initialized attribute
+	        this._updateInitialized();
+	    },
 
-					// earlier or conditioned module is ready, therefor cannot load this module
+	    /**
+	     * Called when module has unloaded
+	     * @param moduleController
+	     * @private
+	     */
+	    _onModuleUnload:function(moduleController) {
 
-					return;
-				}
-			}
+	        // stop listening to unload
+	        Observer.subscribe(moduleController,'load',this._moduleLoadBind);
+	        Observer.unsubscribe(moduleController,'unload',this._moduleUnloadBind);
 
-			// load supplied module controller as active module
-			this._setActiveModuleController(ModuleController);
+	        // conceal events from module controller
+	        Observer.conceal(moduleController,this);
 
-		},
+	        // update initialized attribute
+	        this._updateInitialized();
+	    },
 
-		/**
-		 * Sets the active module controller
-		 * @param {ModuleController} ModuleController
-		 * @private
-		 */
-		_setActiveModuleController:function(ModuleController) {
+	    /**
+	     * Updates the initialized attribute which contains a list of initialized modules
+	     * @private
+	     */
+	    _updateInitialized:function() {
 
-			// if not already loaded
-			if (ModuleController === this._activeModuleController) {
-				return;
-			}
+	        var i=0,controllers = this.getActiveModuleControllers(),l=controllers.length,modules=[];
+	        for(;i<l;i++) {
+	            modules.push(controllers[i].getModulePath());
+	        }
 
-			// clean up active module controller reference
-			this._cleanActiveModuleController();
+	        if (modules.length) {
+	            this._element.setAttribute('data-initialized',modules.join(','));
+	        }
+	        else {
+	            this._element.removeAttribute('data-initialized');
+	        }
 
-			// set new active module controller
-			this._activeModuleController = ModuleController;
+	    },
 
-			// listen to unload event so we can load another module if necessary
-			Observer.subscribe(this._activeModuleController,'unload',this._activeModuleUnloadBind);
+	    _unloadModuleController:function(moduleController) {
 
-			// propagate events from the module controller to the node so people can subscribe to events on the node
-			Observer.inform(this._activeModuleController,this);
+	        // unsubscribe from module events
+	        Observer.unsubscribe(moduleController,'load',this._moduleLoadBind);
+	        Observer.unsubscribe(moduleController,'unload',this._moduleUnloadBind);
 
-			// finally load the module controller
-			this._activeModuleController.load();
+	        // conceal events from module controller
+	        Observer.conceal(moduleController,this);
 
-		},
+	        // unload the controller
+	        moduleController.unload();
 
-		/**
-		 * Removes the active module controller
-		 * @private
-		 */
-		_cleanActiveModuleController:function() {
+	    }
 
-			// if no module controller defined do nothing
-			if (!this._activeModuleController) {
-				return;
-			}
-
-			// stop listening to unload
-			Observer.unsubscribe(this._activeModuleController,'unload',this._activeModuleUnloadBind);
-
-			// conceal events from active module controller
-			Observer.conceal(this._activeModuleController,this);
-
-			// unload controller
-			this._activeModuleController.unload();
-
-			// remove reference
-			this._activeModuleController = null;
-		},
-
-		/**
-		 * Called when active module unloaded
-		 * @private
-		 */
-		_onActiveModuleUnload:function() {
-
-			// clean up active module controller reference
-			this._cleanActiveModuleController();
-
-			// active module was unloaded, find another active module
-			var ModuleController = this._getSuitableActiveModuleController();
-			if(!ModuleController) {
-				return;
-			}
-
-			// set found module controller as new active module controller
-			this._setActiveModuleController(ModuleController);
-		},
-
-		/**
-		 * Returns a suitable module controller
-		 * @returns {null|ModuleController}
-		 * @private
-		 */
-		_getSuitableActiveModuleController:function() {
-
-			// test if other module is ready, if so load first module to be fitting
-			var i=0,l=this._moduleControllers.length,mc;
-			for (;i<l;i++) {
-
-				mc = this._moduleControllers[i];
-
-				// if not ready, skip to next controller
-				if (!mc.isModuleAvailable()) {
-					continue;
-				}
-
-				return mc;
-			}
-
-			return null;
-		}
 	};
 	/**
 	 *
@@ -1738,26 +1534,25 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 	 */
 	var SyncedControllerGroup = function() {
 
-	    this._hasLoaded = false;
+	    // if no node controllers passed, no go
+	    if (!arguments || !arguments.length) {
+	        throw new Error('SyncedControllerGroup(controllers): Expects an array of node controllers as parameters.');
+	    }
 
-	    this._count = arguments.length;
-	    this._controllers = [];
+	    // by default modules are expected to not be in sync
+	    this._inSync = false;
+
+	    this._controllers = Array.prototype.slice.call(arguments,0);
 	    this._controllerLoadedBind = this._onLoad.bind(this);
 	    this._controllerUnloadedBind = this._onUnload.bind(this);
 
-	    var i=0,controller;
-	    for (;i<this._count;i++) {
-	        controller = arguments[i];
-
-	        // skip if method has loaded module not defined
-	        if (!controller.hasLoadedModule) {continue;}
+	    var i=0,controller,l=this._controllers.length;
+	    for (;i<l;i++) {
+	        controller = this._controllers[i];
 
 	        // listen to load and unload events so we can pass them on if appropriate
 	        Observer.subscribe(controller,'load',this._controllerLoadedBind);
 	        Observer.subscribe(controller,'unload',this._controllerUnloadedBind);
-
-	        // we need to collect all controllers so we can measure if they've all loaded
-	        this._controllers.push(controller);
 	    }
 
 	    this._test();
@@ -1773,32 +1568,173 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 	        this._unload();
 	    },
 
+	    _isActive:function(controller) {
+	        return ((controller.isModuleActive && controller.isModuleActive()) ||
+	                (controller.areModulesActive && !controller.areModulesActive()));
+	    },
+
 	    _test:function() {
 
-	        // loop over modules testing their active state
-	        var i=0;
-	        for (;i<this._count;i++) {
-	            if (!this._controllers[i].hasLoadedModule()) {
+	        // loop over modules testing their active state, if one is inactive we stop immediately
+	        var i=0,l=this._controllers.length,controller;
+	        for (;i<l;i++) {
+	            controller = this._controllers[i];
+	            if (!this._isActive(controller)) {
 	                return;
 	            }
 	        }
 
-	        // if all active fire load event
+	        // if all modules loaded fire load event
 	        this._load();
 	    },
 
 	    _load:function() {
-	        if (!this._hasLoaded) {
-	            this._hasLoaded = true;
-	            Observer.publishAsync(this,'load',this._controllers);
+	        if (this._inSync) {
+	            return;
 	        }
+
+	        this._inSync = true;
+	        Observer.publishAsync(this,'load',this._controllers);
 	    },
 
 	    _unload:function() {
-	        if (this._hasLoaded) {
-	            this._hasLoaded = false;
-	            Observer.publish(this,'unload',this._controllers);
+	        if (!this._inSync) {
+	            return;
 	        }
+
+	        this._inSync = false;
+	        Observer.publish(this,'unload',this._controllers);
+	    }
+
+	};
+	var StaticModuleAgent = {
+	    allowsActivation:function() {
+	        return true;
+	    }
+	};
+	var ConditionModuleAgent = function(conditions,element) {
+
+	    // if no conditions, conditions will always be suitable
+	    if (typeof conditions !== 'string' || !conditions.length) {
+	        return;
+	    }
+
+	    // conditions supplied, conditions are now unsuitable by default
+	    this._suitable = false;
+
+	    // set element reference
+	    this._element = element;
+
+	    // change event bind
+	    this._onResultsChangedBind = this._onTestResultsChanged.bind(this);
+
+	    // returns the amount of expressions in this expression
+	    this._count = ExpressionFormatter.getExpressionsCount(conditions);
+
+	    // load to expression tree
+	    this._expression = ExpressionFormatter.fromString(conditions);
+
+	    // load tests to expression tree
+	    this._loadExpressionTests(this._expression.getConfig());
+
+	};
+
+	ConditionModuleAgent.prototype = {
+
+	    /**
+	     * Returns true if the current conditions allow module activation
+	     * @return {Boolean}
+	     * @public
+	     */
+	    allowsActivation:function() {
+	        return this._suitable;
+	    },
+
+	    /**
+	     * Tests if conditions are suitable
+	     * @fires change
+	     */
+	    _test:function() {
+
+	        // test expression success state
+	        var suitable = this._expression.succeeds();
+
+	        // fire changed event if environment suitability changed
+	        if (suitable != this._suitable) {
+	            this._suitable = suitable;
+	            Observer.publish(this,'change');
+	        }
+	    },
+
+	    /**
+	     * Loads test configurations contained in expressions
+	     * @param {Array} configuration
+	     * @private
+	     */
+	    _loadExpressionTests:function(configuration) {
+
+	        var i=0,l=configuration.length;
+
+	        for (;i<l;i++) {
+
+	            if (Array.isArray(configuration[i])) {
+	                this._loadExpressionTests(configuration[i]);
+	                continue;
+	            }
+
+	            this._loadTesterToExpression(configuration[i].config,configuration[i].expression);
+	        }
+	    },
+
+	    /**
+	     * Loads a tester to supplied expression
+	     * @param {Object} config
+	     * @param {UnaryExpression} expression
+	     * @private
+	     */
+	    _loadTesterToExpression:function(config,expression) {
+
+	        var self = this;
+
+	        TestFactory.getTest(config.path,function(test) {
+
+	            // assign tester to expression
+	            expression.assignTester(
+	                new Tester(test,config.value,self._element)
+	            );
+
+	            // listen to test result updates
+	            Observer.subscribe(test,'change',self._onResultsChangedBind);
+
+	            // lower test count
+	            self._count--;
+	            if (self._count===0) {
+	                self._onReady();
+	            }
+
+	        });
+	    },
+
+	    /**
+	     * Called when all tests are ready
+	     * @fires ready
+	     * @private
+	     */
+	    _onReady:function() {
+
+	        // test current state
+	        this._test();
+
+	        // we are now ready to start testing
+	        Observer.publish(this,'ready');
+	    },
+
+	    /**
+	     * Called when a condition has changed
+	     * @private
+	     */
+	    _onTestResultsChanged:function() {
+	        this._test();
 	    }
 
 	};
@@ -1846,11 +1782,12 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 				throw new Error('ModuleLoader.setOptions(options): "options" is a required parameter.');
 			}
 
+	        var config,path,mod,alias;
+
 			// update options
 			this._options = mergeObjects(this._options,options);
 
 			// loop over modules
-			var config,path,mod,alias;
 			for (path in this._options.modules) {
 
 				if (!this._options.modules.hasOwnProperty(path)){continue;}
@@ -1888,6 +1825,7 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 				l = elements.length,
 				i = 0,
 				nodes = [],
+	            node,
 				element;
 
 			// if no elements do nothing
@@ -1907,10 +1845,10 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 				}
 
 				// create new node
-				nodes.push(new NodeController(element));
+				nodes.push(new NodeController(element,element.getAttribute('data-priority')));
 			}
 
-			// sort nodes by priority:
+	        // sort nodes by priority:
 			// higher numbers go first,
 			// then 0 (a.k.a. no priority assigned),
 			// then negative numbers
@@ -1922,7 +1860,8 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 			// initialize modules depending on assigned priority (in reverse, but priority is reversed as well so all is okay)
 			i = nodes.length;
 			while (--i >= 0) {
-				nodes[i].load(this._getModuleControllersByElement(nodes[i].getElement()));
+	            node = nodes[i];
+				node.load.apply(node,this._getModuleControllersByElement(node.getElement()));
 			}
 
 			// merge new nodes with currently active nodes list
@@ -1964,10 +1903,7 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 	        for (;i<l;i++) {
 	            controller = controllers[i];
 	            moduleControllers.push(
-	                new ModuleController(controller.path,element,{
-	                    'conditions':controller.conditions,
-	                    'options':controller.options
-	                })
+	                this._getModuleController(controller.path,element,controller.options,controller.conditions)
 	            );
 	        }
 
@@ -2064,13 +2000,13 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 
 	        var controllers = [],
 	            config = element.getAttribute('data-module') || '',
+	            i= 0,
+	            specs,spec,l,
 
 	        // test if first character is a '[', if so multiple modules have been defined
 	        multiple = config.charCodeAt(0) === 91;
 
 	        if (multiple) {
-
-	            var specs;
 
 	            // add multiple module adapters
 	            try {
@@ -2087,33 +2023,32 @@ define(['require','conditioner/Observer','conditioner/contains','conditioner/mat
 	            }
 
 	            // setup vars
-	            var l=specs.length,i=0,spec;
+	            l=specs.length;
 
 	            // create specs
 	            for (;i<l;i++) {
-
 	                spec = specs[i];
-
 	                controllers.push(
-	                    new ModuleController(spec.path,element,{
-	                        'conditions':spec.conditions,
-	                        'options':spec.options
-	                    })
+	                    this._getModuleController(spec.path,element,spec.options,spec.conditions)
 	                );
 	            }
 	        }
 	        else if (config.length) {
-
 	            controllers.push(
-	                new ModuleController(config,element,{
-	                    'conditions':element.getAttribute('data-conditions'),
-	                    'options':element.getAttribute('data-options')
-	                })
+	                this._getModuleController(config,element,element.getAttribute('data-options'),element.getAttribute('data-conditions'))
 	            );
-
 	        }
 
 	        return controllers;
+	    },
+
+	    _getModuleController:function(path,element,options,conditions) {
+	        return new ModuleController(
+	            path,
+	            element,
+	            conditions ? new ConditionModuleAgent(conditions,element) : StaticModuleAgent,
+	            options
+	        );
 	    }
 
 	};
@@ -2127,7 +2062,6 @@ define('conditioner/extendClass',[],function(){
      * JavaScript Inheritance
      * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Inheritance_Revisited
      */
-
     return function() {
 
         // get child constructor
