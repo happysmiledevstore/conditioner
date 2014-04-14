@@ -1,4 +1,7 @@
 define(function(){
+
+    'use strict';
+
 	var exports = function(target,src) {
 
 		var array = Array.isArray(src);

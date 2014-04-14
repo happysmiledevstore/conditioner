@@ -1,5 +1,7 @@
 define(function() {
 
+    'use strict';
+
 	// define contains method based on browser capabilities
 	var el = document ? document.body : null;
 	if (el && el.compareDocumentPosition) {

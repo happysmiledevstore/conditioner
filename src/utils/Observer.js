@@ -1,4 +1,6 @@
-define(function(){
+define(function() {
+
+    'use strict';
 
     var _uid = 1, // start at 1 because !uid returns false when uid===0
         _db = {};
@@ -180,6 +182,6 @@ define(function(){
 
             return false;
         }
-    }
+    };
 
 });

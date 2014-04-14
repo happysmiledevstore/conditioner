@@ -1,7 +1,9 @@
 define(function() {
 
+    'use strict';
+
 	// define method used for matchesSelector
-	var _matchesSelector = null,_method = null,el = document ? document.body : null;
+	var _method = null,el = document ? document.body : null;
 	if (!el || el.matches) {
 		_method = 'matches';
 	}
